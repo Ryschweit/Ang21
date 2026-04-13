@@ -1,0 +1,62 @@
+<h1>Angular 16 → 21, for someone coming from v15</h1>
+
+<p>
+  This project is a working Angular 21 app whose sole purpose is to teach
+  you everything that changed between the version you know (v15) and the
+  current latest (v21). Each sidebar entry is a working page with live
+  demos <em>and</em> side-by-side code comparisons.
+</p>
+
+<div class="card">
+  <h3>The mental model shift (read this first)</h3>
+  <p>
+    Between v15 and v21 the framework changed shape in three big ways:
+  </p>
+  <ol>
+    <li>
+      <strong>NgModules are gone.</strong> Components are
+      <em>standalone</em> by default (v14 preview → v15 stable → v19 default → v21
+      removed the escape hatch from <code>ng new</code>). You <code>imports: [...]</code>
+      things right on the <code>&#64;Component</code> itself and bootstrap via
+      <code>bootstrapApplication()</code> with a plain providers array.
+    </li>
+    <li>
+      <strong>Signals replaced RxJS for UI state.</strong> v16 previewed
+      <code>signal()</code>, v17 shipped it stable, v19 added
+      <code>linkedSignal</code>/<code>resource</code>, v20 stabilized
+      <code>httpResource</code>. RxJS is still great for streams/events, but
+      component state is now almost always a signal.
+    </li>
+    <li>
+      <strong>Zone.js is optional (and now off by default).</strong> v18
+      previewed zoneless, v20 made it stable, v21 ships new apps zoneless
+      with no <code>zone.js</code> dependency at all. Change detection is
+      driven by signals + explicit scheduling.
+    </li>
+  </ol>
+</div>
+
+<div class="card">
+  <h3>How to use this tour</h3>
+  <ul>
+    <li>Walk the sidebar in order: <a routerLink="/v16">v16</a> → <a routerLink="/v17">v17</a> → <a routerLink="/v18">v18</a> → <a routerLink="/v19">v19</a> → <a routerLink="/v20">v20</a> → <a routerLink="/v21">v21</a>.</li>
+    <li>Every page has a "<span class="badge v15">v15 way</span>" snippet next to the modern equivalent, so you can see exactly what changed.</li>
+    <li>The running demos are real — click them, watch state update, then open the source file referenced at the top of each page.</li>
+    <li>Every file is heavily commented with <em>why</em> the new API exists, not just <em>what</em> the syntax is.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>Things that are still the same as v15</h3>
+  <p class="muted">So you don't panic:</p>
+  <ul>
+    <li><code>&#64;Component</code>, <code>&#64;Injectable</code>, <code>&#64;Pipe</code>, <code>&#64;Directive</code> decorators still exist.</li>
+    <li>Dependency injection still works — you just use <code>inject(Foo)</code> instead of constructor params most of the time.</li>
+    <li>RxJS, the HTTP client, the router concept, forms (reactive &amp; template), pipes, lifecycle hooks — all still here.</li>
+    <li>TypeScript, SCSS, the project layout — familiar.</li>
+  </ul>
+</div>
+
+<p class="muted small">
+  Open the sidebar. Start with <a routerLink="/v16">v16</a>.
+</p>

@@ -1,0 +1,146 @@
+<h1>Angular 20 <span class="badge">May 2025</span></h1>
+<p class="muted">
+  The "signals are production-ready" release. Zoneless stabilized,
+  <code>httpResource</code> shipped stable, effects now run inside change
+  detection, and the official style guide got a long-overdue facelift.
+</p>
+
+<h2>1. <code>httpResource()</code> — reactive HTTP, one line</h2>
+<div class="card">
+  <p>
+    This is a real <em>network call</em> to
+    <a href="https://jsonplaceholder.typicode.com" target="_blank" rel="noopener">jsonplaceholder.typicode.com</a>.
+    The URL expression reads <code>userId()</code>, so every time you
+    click "next user" the request automatically re-fires and the stale
+    in-flight request is cancelled.
+  </p>
+
+  <div class="demo-output">
+    <p>Fetching user #<strong>{{ userId() }}</strong> · <button (click)="nextUser()">next user</button></p>
+
+    @if (user.isLoading()) {
+      <p class="muted">loading…</p>
+    } @else if (user.error()) {
+      <p class="error-msg">failed to fetch: {{ user.error() }}</p>
+    } @else if (user.value(); as u) {
+      <ul>
+        <li><strong>{{ u.name }}</strong> (&#64;{{ u.username }})</li>
+        <li>📧 {{ u.email }}</li>
+        <li>☎️ {{ u.phone }}</li>
+        <li>🌐 {{ u.website }}</li>
+      </ul>
+    }
+  </div>
+
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>// v15 — HttpClient + manual cancellation + manual loading state
+loading = false;
+error: any = null;
+user: User | null = null;
+
+loadUser(id: number) &#123;
+  this.loading = true;
+  this.cancel$.next();                       // cancel previous
+  this.http.get&lt;User&gt;(&#96;/users/$&#123;id&#125;&#96;)
+    .pipe(takeUntil(this.cancel$))
+    .subscribe(&#123;
+      next: u =&gt; &#123; this.user = u; this.loading = false; &#125;,
+      error: e =&gt; &#123; this.error = e; this.loading = false; &#125;,
+    &#125;);
+&#125;</pre>
+
+  <pre ngNonBindable>// v20 — one declarative line. Re-fetches when the URL expression changes.
+user = httpResource&lt;User&gt;(() =&gt; &#96;/users/$&#123;this.userId()&#125;&#96;);
+// Template: user.isLoading() | user.error() | user.value()</pre>
+
+  <p class="muted small">
+    It runs through your <code>HttpClient</code>, so any interceptors
+    (auth headers, logging, etc.) still apply. You can also pass a config
+    object instead of just a URL if you need headers, method, body, etc.
+  </p>
+</div>
+
+<h2>2. Zoneless, stable</h2>
+<div class="card">
+  <p>v18's experimental API became <code>provideZonelessChangeDetection()</code> — no "Experimental" prefix — in v20. v21 then made it the default (see <a routerLink="/v21">v21</a>).</p>
+  <pre ngNonBindable>// v18 — experimental
+provideExperimentalZonelessChangeDetection()
+
+// v20 — stable
+provideZonelessChangeDetection()
+
+// v21 — default. Not in this project's app.config.ts because there's
+// nothing to provide; `ng new` stopped shipping zone.js entirely.</pre>
+</div>
+
+<h2>3. Effects run inside change detection</h2>
+<div class="card">
+  <p>
+    This effect logs every time <code>userId</code> changes. It's
+    guaranteed to run <em>before</em> the template re-renders with the
+    new value, not asynchronously afterward.
+  </p>
+  <div class="demo-output">Last log: <strong>{{ lastLog() || '(click "next user" above)' }}</strong></div>
+
+  <h3>Why the change matters</h3>
+  <pre ngNonBindable>// Pre-v20: effect() ran on a microtask AFTER CD. The template could
+// render with stale state, then the effect would fire, then the
+// template could render again if the effect wrote another signal.
+// A double-render for many common patterns.
+
+// v20: effect() runs as a first-class step inside CD, in dependency
+// order, BEFORE the affected templates are re-rendered.
+// Single render, no glitches.</pre>
+
+  <p class="muted small">
+    Migration note: if you had an effect that intentionally deferred
+    work to "after CD", wrap the work in <code>queueMicrotask(...)</code>
+    or use <code>afterNextRender()</code> instead.
+  </p>
+</div>
+
+<h2>4. Naming convention: no more <code>Component</code> suffix</h2>
+<div class="card">
+  <p>
+    Open <a href="https://angular.dev/style-guide" target="_blank" rel="noopener">angular.dev/style-guide</a>.
+    As of v20 the recommended naming is:
+  </p>
+  <pre ngNonBindable>// v15 style — always suffixed, always hyphenated filename
+user-profile.component.ts      →   export class UserProfileComponent &#123;&#125;
+auth.service.ts                →   export class AuthService &#123;&#125;
+user.model.ts                  →   export interface User &#123;&#125;
+
+// v20+ style — drop redundant suffixes, drop the ".component." segment
+user-profile.ts                →   export class UserProfile &#123;&#125;
+auth.ts                        →   export class Auth &#123;&#125;
+user.ts                        →   export interface User &#123;&#125;</pre>
+
+  <p class="muted small">
+    This is why <code>ng new</code> gives you <code>app.ts</code> / class
+    <code>App</code> instead of <code>app.component.ts</code> / class
+    <code>AppComponent</code>. Your v15 code still works — this is a
+    naming recommendation, not a breaking change. The CLI just stops
+    writing the old style.
+  </p>
+</div>
+
+<h2>5. <code>provideBrowserGlobalErrorListeners()</code></h2>
+<div class="card">
+  <p>
+    Look at <code>app.config.ts</code> — this provider (added in v20) wires
+    <code>window.addEventListener('error', ...)</code> and
+    <code>window.addEventListener('unhandledrejection', ...)</code> into
+    Angular's <code>ErrorHandler</code>. Uncaught promise rejections and
+    stray runtime errors now route through the same place as thrown
+    exceptions inside Angular code.
+  </p>
+</div>
+
+<h2>Also in v20, not demoed here</h2>
+<ul class="muted">
+  <li><strong>Incremental hydration, stable</strong> — the dehydrated-until-needed SSR pattern that started as preview in v19.</li>
+  <li><strong>TypeScript 5.8</strong>, then 5.9 in a v20.x minor.</li>
+  <li><strong>Vitest support as experimental.</strong> In v21 it became the default test runner — see <a routerLink="/v21">v21</a>.</li>
+  <li><strong>Hybrid rendering mode config</strong> per route, stable.</li>
+  <li><strong><code>CommonModule</code> no longer auto-imported</strong> by generators — you use the new control flow instead.</li>
+</ul>

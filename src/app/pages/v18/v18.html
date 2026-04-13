@@ -1,0 +1,106 @@
+<h1>Angular 18 <span class="badge">May 2024</span></h1>
+<p class="muted">
+  The "consolidation" release. Zoneless change detection went experimental,
+  Material 3 shipped, <code>&lt;ng-content&gt;</code> got fallback content,
+  and route redirects became functional.
+</p>
+
+<h2>1. Zoneless change detection (experimental in v18)</h2>
+<div class="card">
+  <p>
+    v18 introduced <code>provideExperimentalZonelessChangeDetection()</code>.
+    It removed the need for <code>zone.js</code> — change detection became
+    signal/event driven instead of "patch every global API and dirty-check".
+  </p>
+
+  <pre ngNonBindable>// v18 way (experimental)
+import &#123; provideExperimentalZonelessChangeDetection &#125; from '&#64;angular/core';
+
+export const appConfig: ApplicationConfig = &#123;
+  providers: [
+    provideExperimentalZonelessChangeDetection(),
+    provideRouter(routes),
+  ],
+&#125;;
+
+// Also: remove "zone.js" from main.ts polyfills and from package.json.</pre>
+
+  <pre ngNonBindable>// v20 — dropped the "Experimental" prefix
+provideZonelessChangeDetection()</pre>
+
+  <pre ngNonBindable>// v21 — it's the DEFAULT. You don't add anything.
+// `ng new` emits no zone.js dep and no provider. This very project is
+// already zoneless — open package.json and search for "zone". Nothing.
+// Only if you NEED Zone.js for a legacy dependency do you now opt IN:
+import &#123; provideZoneChangeDetection &#125; from '&#64;angular/core';
+providers: [ provideZoneChangeDetection(&#123; eventCoalescing: true &#125;) ]</pre>
+
+  <h3>What this means in practice</h3>
+  <ul>
+    <li>Mutating a plain class field <em>no longer</em> triggers change detection on its own. You must either update a <code>signal</code>, dispatch a DOM event, await a promise, or call <code>ChangeDetectorRef.markForCheck()</code>.</li>
+    <li>RxJS subscriptions that <code>.next()</code> into plain fields won't auto-render. Either pipe into a signal (<code>toSignal()</code>) or push into an existing <code>signal</code>.</li>
+    <li>Bundle size drops by ~100KB gzipped (that's Zone.js leaving).</li>
+    <li>Startup is faster — no monkey-patching of every global async API.</li>
+  </ul>
+</div>
+
+<h2>2. <code>&lt;ng-content&gt;</code> fallback content</h2>
+<div class="card">
+  <p>Toggle between projecting content and letting the child show its fallback:</p>
+
+  <div class="demo-output">
+    <button (click)="fillCard.set(!fillCard())">
+      {{ fillCard() ? 'project nothing' : 'project something' }}
+    </button>
+  </div>
+
+  @if (fillCard()) {
+    <app-v18-card>
+      <p>✅ The parent is projecting <em>this</em> paragraph.</p>
+    </app-v18-card>
+  } @else {
+    <app-v18-card />
+  }
+
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>&lt;!-- v15 child template --&gt;
+&lt;ng-content&gt;&lt;/ng-content&gt;
+&lt;!-- If parent projected nothing, nothing appeared. Default content
+     required a hack: check projected nodes or duplicate-and-toggle. --&gt;</pre>
+
+  <pre ngNonBindable>&lt;!-- v18 child template --&gt;
+&lt;ng-content&gt;
+  &lt;em&gt;Default content shown when nothing is projected into this slot.&lt;/em&gt;
+&lt;/ng-content&gt;</pre>
+</div>
+
+<h2>3. Function-based redirects in the router</h2>
+<div class="card">
+  <p>
+    Look at <code>app.routes.ts</code>, the last entry:
+  </p>
+  <pre ngNonBindable>&#123; path: '**', redirectTo: () =&gt; '' &#125;</pre>
+
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>// v15 — redirectTo had to be a string literal.
+&#123; path: '**', redirectTo: 'home', pathMatch: 'full' &#125;
+
+// If you needed conditional redirects (authed → dashboard, else → login)
+// you had to write a CanActivate guard or a resolver just for the redirect.</pre>
+
+  <pre ngNonBindable>// v18+ — redirectTo can be a FUNCTION that receives ActivatedRouteSnapshot
+&#123;
+  path: 'legacy/:id',
+  redirectTo: (route) =&gt; &#96;/items/$&#123;route.params['id']&#125;&#96;,
+&#125;
+// It can also return a UrlTree or a RedirectCommand if you need to
+// set queryParams, fragment, etc. Guards-for-redirects are mostly gone.</pre>
+</div>
+
+<h2>Also in v18, not demoed here</h2>
+<ul class="muted">
+  <li><strong>Material 3</strong> became the default design system for Angular Material. <code>mat.theme(...)</code> replaces the old <code>mat.core</code> / <code>define-palette</code> song and dance.</li>
+  <li><strong>Event replay</strong> in SSR (<code>withEventReplay()</code>) — clicks that happened before hydration aren't lost anymore.</li>
+  <li><strong>Signal-based forms</strong> entered preview (we demo the modern form story on the <a routerLink="/v21">v21</a> page).</li>
+  <li><strong><code>output()</code> function</strong> joined <code>input()</code> as a signal-first alternative to <code>&#64;Output</code>.</li>
+</ul>

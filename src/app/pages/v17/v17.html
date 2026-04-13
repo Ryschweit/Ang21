@@ -1,0 +1,181 @@
+<h1>Angular 17 <span class="badge">Nov 2023</span></h1>
+<p class="muted">
+  The release that made Angular <em>look</em> different. Built-in control
+  flow, deferrable views, esbuild dev server, and the flat project layout
+  you're staring at right now.
+</p>
+
+<h2>1. Built-in control flow: <code>&#64;if</code> / <code>&#64;for</code> / <code>&#64;switch</code></h2>
+<div class="card">
+  <p>No directives, no imports, no <code>*ngIf</code>/<code>*ngFor</code>. This runs in the compiler.</p>
+
+  <div class="demo-output">
+    <p>status = <strong>{{ status() }}</strong> · <button (click)="cycleStatus()">cycle</button></p>
+
+    <!--
+      ── v15 way ──
+        <div *ngIf="status === 'loading'">Loading…</div>
+        <div *ngIf="status === 'ready'">Ready!</div>
+        <div *ngIf="status === 'error'">Failed.</div>
+        or NgSwitch with ngSwitchCase templates.
+
+      ── v17 way ──
+    -->
+    @if (status() === 'loading') {
+      <p>⏳ Loading…</p>
+    } @else if (status() === 'ready') {
+      <p>✅ Ready!</p>
+    } @else {
+      <p>❌ Something went wrong.</p>
+    }
+
+    <p>
+      {{ itemCount() }} items ·
+      <button (click)="addItem()">add</button>
+      <button class="ghost" (click)="removeLast()">remove last</button>
+    </p>
+
+    <!--
+      ── v15 way ──
+        <ul>
+          <li *ngFor="let it of items; trackBy: trackById">{{ it.name }}</li>
+        </ul>
+        (plus trackById in the class)
+
+      ── v17 way — track is REQUIRED, not optional, and inline ──
+    -->
+    <ul>
+      @for (it of items(); track it.id) {
+        <li>{{ it.name }}</li>
+      } @empty {
+        <li class="muted">(no items yet)</li>
+      }
+    </ul>
+  </div>
+
+  <h3>Key differences from <code>*ngIf</code>/<code>*ngFor</code></h3>
+  <ul>
+    <li>It's <strong>template syntax</strong>, not a structural directive. Nothing to <code>imports:</code> on your component — not even <code>CommonModule</code>.</li>
+    <li><code>&#64;for</code> REQUIRES a <code>track</code> expression. In v15 <code>trackBy</code> was optional. In v17+ Angular refuses to compile without it, because it's almost always a perf bug to not have one.</li>
+    <li><code>&#64;for</code> has a built-in <code>&#64;empty</code> block. In v15 you needed a second <code>*ngIf="items.length === 0"</code>.</li>
+    <li><code>&#64;if</code> supports <code>&#64;else if</code> and <code>&#64;else</code> with proper scoping — and aliasing with <code>&#64;if (user(); as u)</code>.</li>
+    <li>In v20 the CLI stopped importing <code>CommonModule</code> by default. In v21 <code>*ngIf</code>/<code>*ngFor</code>/<code>*ngSwitch</code> are being removed from the core path — the new control flow is the only future-proof option.</li>
+  </ul>
+</div>
+
+<h2>2. Deferrable views — <code>&#64;defer</code></h2>
+<div class="card">
+  <p>
+    A whole chunk of template (and its transitive component dependencies)
+    can be split out and loaded lazily, declaratively, right in the
+    template. No route, no dynamic import ceremony.
+  </p>
+
+  <div class="demo-output">
+    <button (click)="showHeavy.set(!showHeavy())">
+      {{ showHeavy() ? 'hide' : 'show' }} the heavy block
+    </button>
+
+    @defer (when showHeavy()) {
+      <div class="card" style="margin-top:.8rem">
+        <h3>I'm the deferred chunk</h3>
+        <p>
+          In a real app this block (and any component it uses) would live
+          in its own JS chunk, fetched only once <code>showHeavy()</code>
+          becomes true. On first reveal you'd see a network request for a
+          new chunk in DevTools.
+        </p>
+      </div>
+    } @placeholder {
+      <p class="muted">Placeholder shown while the trigger condition is false.</p>
+    } @loading (minimum 300ms) {
+      <p class="muted">Fetching chunk…</p>
+    } @error {
+      <p class="error-msg">Failed to load the deferred block.</p>
+    }
+  </div>
+
+  <h3>Available triggers</h3>
+  <pre ngNonBindable>&#64;defer (on idle)                &#123; ... &#125;   // default — browser is idle
+&#64;defer (on viewport)            &#123; ... &#125;   // when block scrolls into view
+&#64;defer (on interaction)         &#123; ... &#125;   // user clicks/keys anywhere in block
+&#64;defer (on hover)               &#123; ... &#125;   // pointer enters block
+&#64;defer (on timer(500ms))        &#123; ... &#125;   // after delay
+&#64;defer (on immediate)           &#123; ... &#125;   // ASAP after initial render
+&#64;defer (when showHeavy())       &#123; ... &#125;   // arbitrary signal/expression
+&#64;defer (prefetch on hover;
+        on viewport)            &#123; ... &#125;   // prefetch chunk, render on trigger</pre>
+
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>// v15 — to lazy load a chunk, you had to lazy-load a *route*.
+//  Or hand-craft a dynamic `import()` in TS, feed it into a
+//  ViewContainerRef.createComponent call, and manage the lifecycle
+//  yourself. There was no way to say "lazy this &lt;div&gt;".
+
+// v17+ — one template block. The compiler handles the chunk split,
+//   the placeholder, the loading state, the error state, and (optionally)
+//   prefetching.</pre>
+</div>
+
+<h2>3. <code>afterNextRender()</code> — "real DOM is ready" hook</h2>
+<div class="card">
+  <div class="demo-output">
+    First paint happened at: <strong>{{ mountedAt() }}</strong>
+  </div>
+
+  <pre ngNonBindable>// v15 — the common (wrong) workaround
+ngAfterViewInit() &#123;
+  setTimeout(() =&gt; &#123;
+    this.canvas.nativeElement.getContext('2d')!.fillRect(...);
+  &#125;, 0);
+&#125;
+
+// v17 — explicit, SSR-safe, one line
+constructor() &#123;
+  afterNextRender(() =&gt; &#123;
+    this.canvas.nativeElement.getContext('2d')!.fillRect(...);
+  &#125;);
+&#125;</pre>
+
+  <p class="muted small">
+    <code>afterNextRender</code> runs once after the next paint,
+    <code>afterRender</code> runs after every paint. Both are skipped on
+    the server during SSR, so they're the right place for
+    canvas / chart.js / third-party-DOM-library integration code.
+  </p>
+</div>
+
+<h2>4. The flat app layout you're already using</h2>
+<div class="card">
+  <p>Pre-v17 <code>ng new</code> emitted something like:</p>
+  <pre ngNonBindable>src/
+  app/
+    app.component.ts
+    app.component.html
+    app.component.scss
+    app.module.ts        ← NgModule everything is declared in
+  main.ts                ← platformBrowserDynamic().bootstrapModule(AppModule)</pre>
+
+  <p>v17+ <code>ng new</code> emits:</p>
+  <pre ngNonBindable>src/
+  app/
+    app.ts               ← class App (no -Component suffix since v20 style guide)
+    app.html
+    app.scss
+    app.config.ts        ← providers (provideRouter, provideHttpClient, ...)
+    app.routes.ts
+  main.ts                ← bootstrapApplication(App, appConfig)</pre>
+
+  <p class="muted small">
+    No NgModule. No <code>declarations</code>, no <code>entryComponents</code>,
+    no <code>schemas</code>. It's just classes and a config object.
+  </p>
+</div>
+
+<h2>Also in v17, not demoed here</h2>
+<ul class="muted">
+  <li><strong>esbuild application builder</strong> is the default. Cold dev server starts are seconds instead of tens of seconds; HMR rebuilds are sub-second.</li>
+  <li><strong>View Transitions API</strong> support in the router (<code>withViewTransitions()</code>) for animated route changes.</li>
+  <li><strong>Signals are stable</strong> (they were preview in v16).</li>
+  <li><strong>New docs site</strong> at <a href="https://angular.dev" target="_blank" rel="noopener">angular.dev</a>. The old angular.io still exists but angular.dev is canonical.</li>
+</ul>

@@ -1,0 +1,45 @@
+<div class="shell">
+  <aside class="side">
+    <h1 class="brand">{{ title() }}</h1>
+    <p class="muted small">
+      A working Angular 21 project that walks from v15 → v21,
+      one feature at a time. Each page shows a running demo plus a
+      side-by-side comparison against the v15 way of doing things.
+    </p>
+
+    <nav>
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        <strong>Home</strong>
+        <span class="sub">Overview &amp; how to read this project</span>
+      </a>
+      <!--
+        v17+ control flow. In v15 you would have written:
+          <a *ngFor="let v of versions" [routerLink]="v.path">...</a>
+        In v17+ the built-in @for is compiled directly — no NgFor directive,
+        and `track` is REQUIRED. No `*ngFor=... trackBy:` ceremony.
+      -->
+      @for (v of versions; track v.path) {
+        <a [routerLink]="v.path" routerLinkActive="active">
+          <strong>{{ v.label }}</strong>
+          <span class="sub">{{ v.sub }}</span>
+        </a>
+      }
+    </nav>
+
+    <footer class="muted small">
+      Built with Angular 21 · Zoneless by default ·
+      Vitest as the default test runner.
+    </footer>
+  </aside>
+
+  <main class="main">
+    <router-outlet />
+    <!--
+      ── v15 way ──
+        <router-outlet></router-outlet>
+      ── v16+ way ──
+        Self-closing tags work for Angular components & <router-outlet />.
+        Saves a few keystrokes and is the style the CLI now emits.
+    -->
+  </main>
+</div>

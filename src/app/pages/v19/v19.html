@@ -1,0 +1,151 @@
+<h1>Angular 19 <span class="badge">Nov 2024</span></h1>
+<p class="muted">
+  The "signals grow up" release. Template-local variables with
+  <code>&#64;let</code>, writable derived state with <code>linkedSignal</code>,
+  and first-class async state with <code>resource()</code>.
+</p>
+
+<h2>1. <code>&#64;let</code> — template-local variables</h2>
+<div class="card">
+  <p>
+    You can now name an expression inside a template and reuse it below,
+    instead of repeating the call or adding a helper field in the class.
+  </p>
+
+  <!--
+    The @let is scoped to THIS template block. It re-evaluates when its
+    dependencies change (here: selected() and users()).
+  -->
+  @let current = selected();
+  @let total = users().length;
+
+  <div class="demo-output">
+    <p>Selected user: <strong>{{ current }}</strong></p>
+    <p>First letter: <strong>{{ current.charAt(0) }}</strong></p>
+    <p>{{ total }} users total</p>
+  </div>
+
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>&lt;!-- v15 — either repeat the expression... --&gt;
+&lt;p&gt;Selected: &#123;&#123; getSelected() &#125;&#125;&lt;/p&gt;
+&lt;p&gt;Letter:   &#123;&#123; getSelected().charAt(0) &#125;&#125;&lt;/p&gt;
+
+&lt;!-- ...or use the *ngIf "as" trick to alias it (only for *ngIf) --&gt;
+&lt;p *ngIf="getSelected() as s"&gt;&#123;&#123; s &#125;&#125; &amp;mdash; &#123;&#123; s.charAt(0) &#125;&#125;&lt;/p&gt;</pre>
+
+  <pre ngNonBindable>&lt;!-- v19 — standalone, works anywhere in the template --&gt;
+&#64;let current = selected();
+&lt;p&gt;&#123;&#123; current &#125;&#125;&lt;/p&gt;
+&lt;p&gt;&#123;&#123; current.charAt(0) &#125;&#125;&lt;/p&gt;</pre>
+</div>
+
+<h2>2. <code>linkedSignal()</code> — writable derived state</h2>
+<div class="card">
+  <p>The selected user auto-resets when you shuffle the list, unless you override it manually.</p>
+
+  <div class="demo-output">
+    <p>Users: {{ users().join(', ') }}</p>
+    <p>Selected: <strong>{{ selected() }}</strong></p>
+    <button (click)="pickAnother()">pick next</button>
+    <button class="ghost" (click)="shuffleUsers()">reverse users list</button>
+    <p class="muted small">
+      Click <em>pick next</em> a couple times, then <em>reverse users list</em>.
+      Watch the selection snap back to the new first element — because the
+      source (<code>users()</code>) changed.
+    </p>
+  </div>
+
+  <h3>Why not just <code>computed()</code> or <code>signal()</code>?</h3>
+  <pre ngNonBindable>// computed() — read-only, can't .set() a manual override
+const selected = computed(() =&gt; users()[0]);   // can't call selected.set('Grace')
+
+// signal() — writable, but DOESN'T react when the source changes
+const selected = signal(users()[0]);            // stays stale if users changes
+
+// linkedSignal — writable AND auto-recomputes from source
+const selected = linkedSignal(() =&gt; users()[0]);
+selected.set('Grace');                          // manual override wins
+// ...until users() changes, at which point it resets.</pre>
+
+  <p class="muted small">
+    <code>linkedSignal</code> also has a longer form with
+    <code>&#123; source, computation &#125;</code> so the computation can see both
+    the new source value and the previous linkedSignal value — handy for
+    "reset to first item unless the user's pick is still in the list".
+  </p>
+</div>
+
+<h2>3. <code>resource()</code> — reactive async data</h2>
+<div class="card">
+  <p>
+    Type a query and watch the loader re-run automatically. Previous
+    in-flight requests are cancelled via <code>AbortSignal</code>.
+  </p>
+
+  <div class="demo-output">
+    <input
+      [value]="query()"
+      (input)="setQuery($any($event.target).value)"
+      placeholder="search..."
+    />
+
+    @if (search.isLoading()) {
+      <p class="muted">loading…</p>
+    } @else if (search.error()) {
+      <p class="error-msg">error: {{ search.error() }}</p>
+    } @else {
+      <ul>
+        @for (r of search.value() ?? []; track r) {
+          <li>{{ r }}</li>
+        }
+      </ul>
+    }
+  </div>
+
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>// v15 — the dance you had to do for "re-fetch when a signal/Observable changes"
+query$ = new BehaviorSubject&lt;string&gt;('angular');
+results$ = this.query$.pipe(
+  debounceTime(200),
+  distinctUntilChanged(),
+  switchMap(q =&gt; this.http.get&lt;string[]&gt;(&#96;/api/search?q=$&#123;q&#125;&#96;).pipe(
+    startWith(null),
+    catchError(err =&gt; of(&#123; error: err &#125;)),
+  )),
+);
+// Then in the template: &lt;ng-container *ngIf="results$ | async as r"&gt; ...</pre>
+
+  <pre ngNonBindable>// v19 — one call, cancellation + loading + error states built-in
+search = resource(&#123;
+  params: () =&gt; (&#123; q: this.query() &#125;),
+  loader: async (&#123; params, abortSignal &#125;) =&gt; fetchResults(params.q, abortSignal),
+&#125;);
+// Template: search.isLoading() / search.error() / search.value()</pre>
+
+  <p class="muted small">
+    The v20 page shows <code>httpResource()</code> — same idea but with
+    HttpClient built in, so you skip the manual <code>fetch</code>.
+  </p>
+</div>
+
+<h2>4. HMR for templates and styles (on by default in dev since v19)</h2>
+<div class="card">
+  <p>
+    Save a <code>.html</code> or <code>.scss</code> file and the change
+    swaps into the running page without a full reload or losing your
+    component state. If you change a <code>.ts</code> file the page still
+    reloads — full-state HMR for TypeScript is still being worked on.
+  </p>
+  <p class="muted small">
+    Try it: run <code>npm start</code>, edit the <code>&lt;h1&gt;</code>
+    above while looking at this route, and watch it update in-place.
+  </p>
+</div>
+
+<h2>Also in v19, not demoed here</h2>
+<ul class="muted">
+  <li><strong>Standalone is enforced</strong> — new components, directives and pipes generated by the CLI are standalone with no opt-out flag. NgModules still exist for library authors.</li>
+  <li><strong>Incremental hydration</strong> (SSR) — combine <code>&#64;defer</code> with hydration so large chunks of a server-rendered page stay dehydrated until they actually need to be interactive.</li>
+  <li><strong>Route-level <code>renderMode</code></strong> — tell the router "this route should be prerendered", "this one should be SSR'd on demand", "this one is client-only".</li>
+  <li><strong><code>&#64;Component</code> accepts <code>hostDirectives</code></strong> more widely now.</li>
+</ul>

@@ -1,0 +1,288 @@
+<h1>Angular 21 <span class="badge new">Nov 2025 · current</span></h1>
+<p class="muted">
+  Signal Forms, Vitest by default, zoneless by default, and the start of
+  selectorless components. This is where you'll live now.
+</p>
+
+<h2>1. Signal Forms <span class="badge preview">experimental 21.0</span></h2>
+<div class="card">
+  <p>
+    A real working form with schema-based validation. The model is a
+    <code>signal</code>; mutating the form mutates the model and vice
+    versa. No <code>FormBuilder</code>, no <code>FormGroup.get('email')</code>.
+  </p>
+
+  <form (submit)="$event.preventDefault(); onSubmit()">
+    <div class="demo-output">
+      <div>
+        <label>Name<br />
+          <input [formField]="signup.name" placeholder="Ada Lovelace" />
+        </label>
+        @if (signup.name().touched() && !signup.name().valid()) {
+          <div class="error-msg">
+            @for (err of signup.name().errors(); track err.kind) {
+              <div>Name error: {{ err.kind }}</div>
+            }
+          </div>
+        }
+      </div>
+
+      <div style="margin-top:.8rem">
+        <label>Email<br />
+          <input [formField]="signup.email" placeholder="ada@example.com" />
+        </label>
+        @if (signup.email().touched() && !signup.email().valid()) {
+          <div class="error-msg">
+            @for (err of signup.email().errors(); track err.kind) {
+              <div>Email error: {{ err.kind }}</div>
+            }
+          </div>
+        }
+      </div>
+
+      <div style="margin-top:.8rem">
+        <label>Password<br />
+          <input type="password" [formField]="signup.password" placeholder="min 8 chars" />
+        </label>
+        @if (signup.password().touched() && !signup.password().valid()) {
+          <div class="error-msg">
+            @for (err of signup.password().errors(); track err.kind) {
+              <div>Password error: {{ err.kind }}</div>
+            }
+          </div>
+        }
+      </div>
+
+      <div style="margin-top:1rem">
+        <button type="submit" [disabled]="signup().submitting()">
+          {{ signup().submitting() ? 'submitting…' : 'sign up' }}
+        </button>
+      </div>
+
+      @if (submitError()) {
+        <p class="error-msg">{{ submitError() }}</p>
+      }
+      @if (submittedAt()) {
+        <p class="muted">✅ Signed up at {{ submittedAt() }}. Current model:</p>
+        <pre>{{ model() | json }}</pre>
+      }
+    </div>
+  </form>
+
+  <h3>What changed vs v15 reactive forms</h3>
+  <pre ngNonBindable>// v15 — reactive forms
+export class SignupComponent &#123;
+  form = this.fb.group(&#123;
+    name:     ['', [Validators.required, Validators.minLength(2)]],
+    email:    ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required, Validators.minLength(8)]],
+  &#125;);
+  constructor(private fb: FormBuilder) &#123;&#125;
+
+  get name()     &#123; return this.form.get('name')!;     &#125;
+  get email()    &#123; return this.form.get('email')!;    &#125;
+  get password() &#123; return this.form.get('password')!; &#125;
+
+  submit() &#123;
+    if (this.form.invalid) &#123; this.form.markAllAsTouched(); return; &#125;
+    this.http.post('/signup', this.form.value).subscribe();
+  &#125;
+&#125;
+
+&lt;!-- and in the template --&gt;
+&lt;form [formGroup]="form" (ngSubmit)="submit()"&gt;
+  &lt;input formControlName="email" /&gt;
+  &lt;div *ngIf="email.touched &amp;&amp; email.errors?.['required']"&gt;Required&lt;/div&gt;
+  &lt;div *ngIf="email.touched &amp;&amp; email.errors?.['email']"&gt;Invalid email&lt;/div&gt;
+  ...</pre>
+
+  <pre ngNonBindable>// v21 — signal forms
+model = signal(&#123; name: '', email: '', password: '' &#125;);
+
+signup = form(this.model, (f) =&gt; &#123;
+  required(f.name);      minLength(f.name, 2);
+  required(f.email);     email(f.email);
+  required(f.password);  minLength(f.password, 8);
+&#125;);
+
+async onSubmit() &#123;
+  await submit(this.signup, async () =&gt; &#123;
+    await this.http.post('/signup', this.model()).toPromise();
+  &#125;);
+&#125;</pre>
+
+  <pre ngNonBindable>&lt;!-- v21 template --&gt;
+&lt;form (submit)="$event.preventDefault(); onSubmit()"&gt;
+  &lt;input [formField]="signup.email" /&gt;
+  &#64;if (signup.email().touched() &amp;&amp; !signup.email().valid()) &#123;
+    &#64;for (err of signup.email().errors(); track err.kind) &#123; ... &#125;
+  &#125;
+  &lt;button [disabled]="signup().submitting()"&gt;sign up&lt;/button&gt;
+&lt;/form&gt;</pre>
+
+  <h3>The shape of it</h3>
+  <ul>
+    <li>
+      <strong>The model is the source of truth.</strong>
+      Your <code>signal</code> <em>is</em> the form state. Calling
+      <code>this.model.set(&#123;...&#125;)</code> resets the form, and filling in
+      an input updates the signal. No copy-on-read / copy-on-write bugs.
+    </li>
+    <li>
+      <strong>Type-safe field access.</strong>
+      <code>signup.name</code> exists because <code>SignupModel</code> has
+      a <code>name: string</code>. If you rename the model field,
+      TypeScript flags every template binding and validator that used the
+      old name. <code>form.get('nmae')</code> string-key lookups are gone.
+    </li>
+    <li>
+      <strong>Validators are plain functions.</strong>
+      <code>required(f.name)</code>, <code>email(f.email)</code>,
+      <code>minLength(f.name, 2)</code>. Plus <code>validate</code>,
+      <code>validateAsync</code>, and <code>validateHttp</code> for custom
+      logic. You can also plug in a <strong>Standard Schema</strong>
+      validator from Zod/Valibot via <code>validateStandardSchema</code>
+      — that's why <code>&#64;standard-schema/spec</code> is a dep of
+      <code>&#64;angular/forms</code> in v21.
+    </li>
+    <li>
+      <strong>The <code>[formField]</code> directive</strong>
+      (imported from <code>&#64;angular/forms/signals</code>) is the glue
+      between an <code>&lt;input&gt;</code> and a field node. It takes
+      care of two-way binding, touched / dirty tracking, error
+      association, focus management, etc.
+    </li>
+    <li>
+      <strong>Reactive forms still work.</strong> The old
+      <code>FormGroup</code> / <code>FormControl</code> / <code>FormBuilder</code>
+      API is not deprecated; signal forms are an additive alternative.
+      Pick whichever you prefer per feature.
+    </li>
+  </ul>
+</div>
+
+<h2>2. Zoneless by default</h2>
+<div class="card">
+  <p>
+    Open this project's <code>package.json</code>. Search for
+    <code>zone.js</code>. It isn't there. That's new in v21:
+    <code>ng new</code> no longer installs Zone.js, and
+    <code>app.config.ts</code> doesn't need a
+    <code>provideZonelessChangeDetection()</code> call either — it's just
+    the way Angular runs now.
+  </p>
+  <p class="muted small">
+    If you have a legacy dependency that patches zones (older Material,
+    some RxJS patterns that relied on microtask flushing) you can opt
+    back in with <code>provideZoneChangeDetection()</code>, install
+    <code>zone.js</code>, and import it in polyfills.
+  </p>
+</div>
+
+<h2>3. Vitest is the default test runner</h2>
+<div class="card">
+  <p>
+    <code>ng test</code> now runs Vitest. Look at <code>angular.json</code>:
+  </p>
+  <pre ngNonBindable>"test": &#123;
+  "builder": "&#64;angular/build:unit-test"
+&#125;</pre>
+
+  <p>
+    And <code>package.json</code> devDependencies:
+  </p>
+  <pre ngNonBindable>"vitest": "^4.0.8",
+"jsdom":  "^28.0.0"
+// No karma, no karma-jasmine, no karma-chrome-launcher,
+// no jasmine-core, no @types/jasmine, no test.ts polyfill file.</pre>
+
+  <h3>What this means for you</h3>
+  <ul>
+    <li><code>describe</code>/<code>it</code>/<code>expect</code> API is preserved, so most of your v15 Jasmine specs keep running with minor tweaks.</li>
+    <li><code>TestBed</code> still exists and still works the same way.</li>
+    <li>Test startup is dramatically faster (no Karma browser launch, no full bundle). You get watch-mode incremental re-runs almost for free.</li>
+    <li>Coverage, UI mode, and parallel worker execution all come from Vitest.</li>
+  </ul>
+</div>
+
+<h2>4. Selectorless components <span class="badge preview">experimental</span></h2>
+<div class="card">
+  <p>
+    Still experimental in v21, so not wired up as a running demo, but
+    worth knowing about because it's the direction Angular is heading.
+  </p>
+
+  <pre ngNonBindable>// Today (v17–v21 standard): you import the component class into
+// whatever uses it, and reference it by its selector string in the template.
+import &#123; FancyButton &#125; from './fancy-button';
+
+&#64;Component(&#123;
+  imports: [FancyButton],
+  template: &#96;&lt;app-fancy-button label="Go" /&gt;&#96;,
+&#125;)
+export class Parent &#123;&#125;</pre>
+
+  <pre ngNonBindable>// Experimental (selectorless, opt-in via --experimental-selectorless):
+// import the class and reference it directly — like a React component.
+import &#123; FancyButton &#125; from './fancy-button';
+
+&#64;Component(&#123;
+  template: &#96;&lt;FancyButton label="Go" /&gt;&#96;,
+&#125;)
+export class Parent &#123;&#125;
+// No `imports: [...]` line. No selector declared on FancyButton.
+// The import statement itself is the wiring.</pre>
+
+  <p class="muted small">
+    Why this is a big deal: it kills an entire class of "why isn't my
+    component rendering" bugs ("oh, I forgot to add it to
+    <code>imports:</code>"), makes dead-code elimination trivial for
+    bundlers, and removes the global selector namespace entirely. Ship
+    date for stable is not set — keep an eye on the roadmap.
+  </p>
+</div>
+
+<h2>5. Signal-based <code>input()</code> / <code>output()</code> / <code>model()</code> everywhere</h2>
+<div class="card">
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>// v15 — decorator-based, no signal integration
+&#64;Input() label = 'click me';
+&#64;Input() disabled = false;
+&#64;Output() clicked = new EventEmitter&lt;void&gt;();</pre>
+
+  <pre ngNonBindable>// v21 — signal-based, the default for new code
+readonly label    = input.required&lt;string&gt;();   // required + compile-checked
+readonly disabled = input(false);                // optional with default
+readonly clicked  = output&lt;void&gt;();               // `clicked.emit()` to fire
+
+// And for two-way binding, use model():
+readonly value = model&lt;string&gt;('');              // parent can [(value)]="x"</pre>
+
+  <p class="muted small">
+    <strong>Why it matters:</strong> because inputs are now signals,
+    reading them inside a <code>computed</code> or <code>effect</code>
+    automatically subscribes. No more manually wiring up
+    <code>ngOnChanges</code>. Required inputs become actual compile
+    errors for parents that forget them. Decorators still work — they
+    aren't deprecated — but the CLI generators emit the signal style.
+  </p>
+</div>
+
+<h2>So where does that leave you, coming from v15?</h2>
+<div class="card">
+  <ol>
+    <li>Delete your NgModules. Use <code>bootstrapApplication</code> + <code>app.config.ts</code>.</li>
+    <li>Replace class fields with <code>signal()</code> + <code>computed()</code>. Your components stay tiny but now participate in zoneless CD.</li>
+    <li>Replace <code>*ngIf</code>/<code>*ngFor</code>/<code>*ngSwitch</code> with <code>&#64;if</code>/<code>&#64;for</code>/<code>&#64;switch</code>. Run the migration: <code>ng g &#64;angular/core:control-flow</code>.</li>
+    <li>Replace <code>takeUntil(destroy$)</code> with <code>takeUntilDestroyed()</code>.</li>
+    <li>Replace "load data on ngOnInit" patterns with <code>httpResource</code> / <code>resource</code>.</li>
+    <li>Replace <code>&#64;Input()</code>/<code>&#64;Output()</code> with <code>input()</code>/<code>output()</code> on new code — old code keeps working.</li>
+    <li>Lazy load in the template with <code>&#64;defer</code>, not just at the route level.</li>
+    <li>When you build a new form, try <code>&#64;angular/forms/signals</code> first.</li>
+  </ol>
+  <p class="muted small">
+    Everything is additive — the v15 code you wrote still runs on v21
+    with almost no changes. The new stuff is about what you reach for
+    when you start writing a new feature.
+  </p>
+</div>

@@ -1,0 +1,129 @@
+<h1>Angular 16 <span class="badge">May 2023</span></h1>
+<p class="muted">
+  The <em>foundation</em> release: signals previewed, DestroyRef shipped,
+  required inputs landed, router params became plain inputs. None of the
+  later versions make sense without these pieces.
+</p>
+
+<h2>1. Signals (developer preview in v16, stable in v17)</h2>
+<div class="card">
+  <p>A reactive container. Read like a function, write via <code>.set()</code> / <code>.update()</code>.</p>
+
+  <div class="demo-output">
+    <p>count() = <strong>{{ count() }}</strong> &nbsp;·&nbsp; double() = <strong>{{ double() }}</strong></p>
+    <button (click)="increment()">+1</button>
+    <button class="ghost" (click)="reset()">reset</button>
+  </div>
+
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>// v15 — plain class fields, Zone.js dirty-checks every binding on tick
+count = 0;
+double = 0;
+increment() &#123;
+  this.count++;
+  this.double = this.count * 2;
+&#125;</pre>
+
+  <pre ngNonBindable>// v16+ — signals, fine-grained reactivity, zoneless-ready
+count  = signal(0);
+double = computed(() =&gt; this.count() * 2);
+increment() &#123; this.count.update(n =&gt; n + 1); &#125;</pre>
+
+  <p class="muted small">
+    Why it matters: <code>computed</code> only recalculates when its
+    dependencies change, and the template only re-renders the bindings
+    that actually read a changed signal. This is the foundation for
+    zoneless (v18 preview → v20 stable → v21 default).
+  </p>
+</div>
+
+<h2>2. DestroyRef &amp; <code>takeUntilDestroyed()</code></h2>
+<div class="card">
+  <p>A live RxJS interval, cleaned up automatically when the component goes away.</p>
+  <div class="demo-output">Seconds since load: <strong>{{ tick() }}</strong></div>
+
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>// v15 — the ritual every component had to perform
+private destroy$ = new Subject&lt;void&gt;();
+ngOnInit() &#123;
+  interval(1000)
+    .pipe(takeUntil(this.destroy$))
+    .subscribe(t =&gt; this.tick = t);
+&#125;
+ngOnDestroy() &#123;
+  this.destroy$.next();
+  this.destroy$.complete();
+&#125;</pre>
+
+  <pre ngNonBindable>// v16+ — one operator, no Subject, no ngOnDestroy
+constructor() &#123;
+  interval(1000)
+    .pipe(takeUntilDestroyed())
+    .subscribe(t =&gt; this.tick.set(t));
+&#125;</pre>
+
+  <p class="muted small">
+    <code>takeUntilDestroyed()</code> resolves the current injection
+    context's <code>DestroyRef</code>. You can also <code>inject(DestroyRef)</code>
+    manually and register cleanup callbacks from anywhere — e.g. inside
+    a custom function or service that isn't a component.
+  </p>
+</div>
+
+<h2>3. Required inputs</h2>
+<div class="card">
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>// v15 — the `!` is a lie. No one actually forces the parent to pass it.
+&#64;Input() userId!: string;</pre>
+
+  <pre ngNonBindable>// v16 — the template compiler errors if a parent forgets it.
+&#64;Input(&#123; required: true &#125;) userId!: string;</pre>
+
+  <p class="muted small">
+    v17.1 added a signal-based equivalent: <code>userId = input.required&lt;string&gt;()</code>.
+    We use that on the v21 page.
+  </p>
+</div>
+
+<h2>4. Router params as component inputs</h2>
+<div class="card">
+  <p>
+    Route param from <code>/v16</code>:
+    <strong>{{ id ?? '(none — this route has no :id segment, which is the point of the demo)' }}</strong>
+  </p>
+
+  <h3>What changed vs v15</h3>
+  <pre ngNonBindable>// v15 — every param-driven component had a subscription
+constructor(private route: ActivatedRoute) &#123;&#125;
+ngOnInit() &#123;
+  this.route.paramMap.subscribe(p =&gt; this.id = p.get('id'));
+&#125;</pre>
+
+  <pre ngNonBindable>// v16 — opt in once in app.config.ts:
+provideRouter(routes, withComponentInputBinding())
+
+// Then route params, query params, and `data` are plain &#64;Input() on the component:
+&#64;Input() id?: string;   // populated automatically</pre>
+</div>
+
+<h2>5. Self-closing tags</h2>
+<div class="card">
+  <pre ngNonBindable>&lt;!-- v15 --&gt;
+&lt;router-outlet&gt;&lt;/router-outlet&gt;
+&lt;my-button&gt;&lt;/my-button&gt;
+
+&lt;!-- v16+ --&gt;
+&lt;router-outlet /&gt;
+&lt;my-button /&gt;</pre>
+  <p class="muted small">
+    Look at the root template (<code>app.html</code>) — we already use
+    <code>&lt;router-outlet /&gt;</code> there.
+  </p>
+</div>
+
+<h2>Also in v16, not demoed here</h2>
+<ul class="muted">
+  <li><strong>Non-destructive hydration</strong> for SSR (<code>provideClientHydration()</code>). The SSR HTML is reused rather than thrown away and re-rendered.</li>
+  <li><strong>esbuild-based dev server</strong> (developer preview in v16, default in v17). Much faster cold starts and rebuilds.</li>
+  <li><strong>Standalone migration schematic</strong> (<code>ng g @angular/core:standalone</code>) — the one-shot NgModule exit ramp.</li>
+</ul>
